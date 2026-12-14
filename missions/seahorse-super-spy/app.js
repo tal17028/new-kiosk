@@ -33,21 +33,71 @@ function notifyKiosk(type='seahorse:activity'){
 function resetIdle(){ clearTimeout(idleTimer); notifyKiosk(); idleTimer=setTimeout(()=>{notifyKiosk('seahorse:idleTimeout');showStart();},IDLE_MS); }
 ['pointerdown','keydown','touchstart'].forEach(event=>document.addEventListener(event,resetIdle,{passive:true}));
 
-function makeClickBubbles(event){
-  if(event.pointerType==='mouse'&&event.button!==0)return;
-  const layer=document.querySelector('.click-bubbles')||document.body.appendChild(Object.assign(document.createElement('div'),{className:'click-bubbles'}));
-  for(let i=0;i<3;i++){
-    const bubble=document.createElement('img');
-    bubble.src='assets/click-bubble.png';
-    bubble.alt='';
-    bubble.className='click-bubble';
-    const size=12+Math.random()*20;
-    bubble.style.cssText=`left:${event.clientX-size/2+(Math.random()-.5)*24}px;top:${event.clientY-size/2+(Math.random()-.5)*16}px;width:${size}px;--drift:${(Math.random()-.5)*60}px;--rise:${75+Math.random()*75}px;--spin:${(Math.random()-.5)*45}deg;--bubble-time:${1.35+Math.random()*.65}s;--bubble-delay:${i*.05}s`;
+let lastClickBubbleAt = 0;
+let bubbleSwipe = null;
+
+function makeClickBubbles(event) {
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  const now = Date.now();
+  if (event.type === "pointerdown" && event.isPrimary && !event.target.closest(".moving-ocean, .dash-track, .reef-puzzle") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    bubbleSwipe = { id: event.pointerId, screen: app.firstElementChild, x: event.clientX, y: event.clientY, time: now };
+  }
+  if (event.type === "click" && now - lastClickBubbleAt < 120) return;
+  lastClickBubbleAt = now;
+  emitTouchBubbles(event.clientX, event.clientY, 3);
+}
+
+function makeSwipeBubbles(event) {
+  const swipe = bubbleSwipe;
+  if (!swipe || swipe.id !== event.pointerId || swipe.screen !== app.firstElementChild || !event.buttons) return;
+  const now = Date.now();
+  const dx = event.clientX - swipe.x;
+  const dy = event.clientY - swipe.y;
+  const count = Math.min(4, Math.floor(Math.hypot(dx, dy) / 13));
+  if (now - swipe.time < 24 || !count) return;
+  for (let step = 1; step <= count; step++) {
+    emitTouchBubbles(swipe.x + dx * step / count, swipe.y + dy * step / count, 1, true);
+  }
+  Object.assign(swipe, { x: event.clientX, y: event.clientY, time: now });
+}
+
+function stopBubbleSwipe(event) {
+  if (bubbleSwipe?.id === event.pointerId) bubbleSwipe = null;
+}
+
+function emitTouchBubbles(x, y, count, trail = false) {
+  const layer = document.querySelector(".click-bubbles") || document.body.appendChild(Object.assign(document.createElement("div"), { className: "click-bubbles" }));
+  for (let i = 0; i < count; i += 1) {
+    const bubble = document.createElement("img");
+    bubble.src = "assets/click-bubble.png";
+    bubble.alt = "";
+    bubble.className = "click-bubble";
+    const size = 12 + Math.random() * 20;
+    const jitter = trail ? 8 : 24;
+    const drift = trail ? 24 : 60;
+    bubble.style.cssText = `left:${x - size / 2 + (Math.random() - 0.5) * jitter}px;top:${y - size / 2 + (Math.random() - 0.5) * 16}px;width:${size}px;--drift:${(Math.random() - 0.5) * drift}px;--rise:${75 + Math.random() * 75}px;--spin:${(Math.random() - 0.5) * 45}deg;--bubble-time:${1.35 + Math.random() * 0.65}s;--bubble-delay:${i * 0.05}s`;
     layer.appendChild(bubble);
-    bubble.addEventListener('animationend',()=>bubble.remove(),{once:true});
+    bubble.addEventListener("animationend", () => bubble.remove(), { once: true });
   }
 }
-document.addEventListener('pointerdown',makeClickBubbles);
+
+document.addEventListener("pointerdown", makeClickBubbles);
+app.addEventListener("dragstart", event => {
+  if (event.target instanceof HTMLImageElement) event.preventDefault();
+});
+document.addEventListener("pointermove", makeSwipeBubbles, { passive: true });
+document.addEventListener("pointerup", stopBubbleSwipe, { passive: true });
+document.addEventListener("pointercancel", stopBubbleSwipe, { passive: true });
+
+function showRoundStartRipple(board) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  board.querySelector(".game-start-ripple")?.remove();
+  const ripple = document.createElement("div");
+  ripple.className = "game-start-ripple";
+  ripple.setAttribute("aria-hidden", "true");
+  board.appendChild(ripple);
+  window.setTimeout(() => ripple.remove(), 880);
+}
 
 function shell(content,{mission='',step=0,total=0,home=true,extra=''}={}){
   if(camouflageDashState)camouflageDashState.running=false;
@@ -86,8 +136,11 @@ function makeLaughWords(button,onComplete){
   });
   button.appendChild(layer);
 }
-function showSelect(){shell(`<h2 class="challenge-heading">Choose your challenge:</h2><div class="path-grid"><button class="path-card" onclick="go('explorer',0)"><span class="path-icon">&#128269;</span><h3>Explorer</h3><p>Find and discover.</p><span class="age">Ages 4-7</span></button><button class="path-card" onclick="go('detective',0)"><span class="path-icon">&#128373;&#65039;</span><h3>Detective</h3><p>Solve clues and puzzles.</p><span class="age">Ages 8-11</span></button><button class="path-card" onclick="go('scientist',0)"><span class="path-icon">&#128300;</span><h3>Scientist</h3><p>Think like a marine scientist.</p><span class="age">Ages 14-18</span></button></div>`,{mission:'Choose a mission'});}
-function go(path,index){ missions[path][index](); }
+function showSelect(){shell(`<h2 class="challenge-heading">Choose your challenge:</h2><div class="path-grid"><button class="path-card" onclick="go('explorer',0)"><span class="path-icon">&#128269;</span><h3>Explorer</h3><p>Find and discover.</p><span class="age">Ages 4–7</span></button><button class="path-card" onclick="go('detective',0)"><span class="path-icon">&#128373;&#65039;</span><h3>Detective</h3><p>Solve clues and puzzles.</p><span class="age">Ages 8–12</span></button><button class="path-card" onclick="go('scientist',0)"><span class="path-icon">&#128300;</span><h3>Scientist</h3><p>Think like a marine scientist.</p><span class="age">Ages 13–18</span></button></div>`,{mission:'Choose a mission'});}
+function go(path,index){
+  missions[path][index]();
+  if(index===0)showRoundStartRipple(app);
+}
 function feedback(text,type,clearAfter=0){const el=document.querySelector('.feedback');const ocean=el.classList.contains('ocean-feedback');const blend=el.classList.contains('blend-feedback');const color=el.classList.contains('color-feedback');const base=`feedback${ocean?' ocean-feedback':''}${blend?' blend-feedback':''}${color?' color-feedback':''}`;const animate=type.includes('ocean-pop');el.textContent=text;el.className=`${base} ${type.replace('ocean-pop','').trim()}`;if(animate)void el.offsetWidth;el.className=`${base} ${type}`;clearTimeout(el._clearTimer);if(clearAfter)el._clearTimer=setTimeout(()=>{el.textContent='';el.className=base;},clearAfter);}
 function revealNext(path,index,label='Next'){const area=document.querySelector('.next-area');area.innerHTML=`<button class="primary next" onclick="go('${path}',${index})">${label} →</button>`;}
 function answer(button,correct,path,nextIndex,good,bad){document.querySelectorAll('.choice,.visual-card').forEach(b=>b.classList.remove('wrong'));if(correct){button.classList.add('correct');document.querySelectorAll('.choice,.visual-card').forEach(b=>b.disabled=true);feedback(good,'good');revealNext(path,nextIndex);}else{button.classList.add('wrong');feedback(bad,'try');}}
@@ -508,28 +561,46 @@ function scientistBlendPuzzle(){
   blendDrag = null;
   blendZ = 10;
   const pieces=pickBlendPieces().map(piece=>`<button class="blend-piece piece-${piece.id}" data-target-x="${piece.x}" data-target-y="${piece.y}" aria-label="Camouflaged seahorse piece ${piece.id}" onpointerdown="startBlendDrag(event)"><img class="blend-texture" src="assets/scientist-seahorse-texture-${piece.id}.png" alt=""><img class="blend-outline" src="assets/scientist-seahorse-outline.png" alt=""></button>`).join('');
-  shell(`<div class="panel scientist-blend-panel"><div class="blend-header"><p class="question">Find where the seahorses blend in</p><div class="blend-tools"><button class="blend-reset" onclick="resetLooseBlendPieces()">Reset</button><div class="blend-counter" aria-live="polite"><strong>0</strong> / 3 matched</div></div></div><div class="reef-puzzle"><div class="piece-tray" aria-hidden="true"></div><div class="reef-board"></div>${pieces}<div class="feedback blend-feedback"></div></div><div class="next-area"></div></div>`,{mission:'Scientist',step:3,total:4,extra:'scientist-blend-screen'});
+  shell(`<div class="panel scientist-blend-panel"><div class="blend-header"><p class="question">Find where the seahorses blend in</p><div class="blend-tools"><button class="blend-reset" onclick="resetLooseBlendPieces(this)">Reset</button><div class="blend-counter" aria-live="polite"><strong>0</strong> / 3 matched</div></div></div><div class="reef-puzzle"><div class="piece-tray" aria-hidden="true"></div><div class="reef-board"></div>${pieces}<div class="feedback blend-feedback"></div></div><div class="next-area"></div></div>`,{mission:'Scientist',step:3,total:4,extra:'scientist-blend-screen'});
   requestAnimationFrame(initScientistBlendPuzzle);
+  showRoundStartRipple(app);
 }
 function initScientistBlendPuzzle(){
-  resetLooseBlendPieces(true);
-}
-function resetLooseBlendPieces(includeSolved=false){
-  const puzzle=document.querySelector('.reef-puzzle');
   const tray=document.querySelector('.piece-tray');
-  const pieces=[...document.querySelectorAll('.blend-piece')].filter(piece=>includeSolved||!piece.classList.contains('solved'));
-  if(!puzzle||!tray||!pieces.length)return;
+  if(!tray)return;
+  const pieces=[...document.querySelectorAll('.blend-piece')];
   pieces.forEach((piece,index)=>{
     const usable=tray.clientHeight-piece.offsetHeight;
     const inset=Math.min(usable*.14,34);
     const spread=Math.max(0,usable-inset*2);
     const y=tray.offsetTop+inset+(pieces.length===1?spread/2:(spread/(pieces.length-1))*index);
     const x=tray.offsetLeft+(tray.clientWidth-piece.offsetWidth)/2;
+    piece.dataset.trayX=String(x);
+    piece.dataset.trayY=String(y);
     placeBlendPiece(piece,x,y);
     piece.style.zIndex=String(++blendZ);
   });
+}
+function resetLooseBlendPieces(button){
+  const pieces=document.querySelectorAll('.blend-piece:not(.solved,.matching,.dragging)');
+  let reset=false;
+  for(const piece of pieces){
+    if(piece.dataset.trayX===undefined)continue;
+    const x=Number(piece.dataset.trayX);
+    const y=Number(piece.dataset.trayY);
+    if(Math.hypot(parseFloat(piece.style.left)-x,parseFloat(piece.style.top)-y)<1)continue;
+    placeBlendPiece(piece,x,y);
+    piece.style.zIndex=String(++blendZ);
+    reset=true;
+  }
+  if(!reset)return;
   const note=document.querySelector('.blend-feedback');
   if(note){note.textContent='';note.className='feedback blend-feedback';}
+  button.animate?.([
+    {transform:'translateY(4px)',boxShadow:'0 1px 0 var(--navy)',offset:0},
+    {transform:'translateY(4px)',boxShadow:'0 1px 0 var(--navy)',offset:.45},
+    {transform:'translateY(0)',boxShadow:'0 5px 0 var(--navy)'}
+  ],{duration:220,easing:'ease-out'});
 }
 function blendTarget(piece){
   const board=document.querySelector('.reef-board');

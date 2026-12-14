@@ -1093,3 +1093,59 @@ h1,h2,h3,p{margin:0}h1,h2,h3{font-family:'Arial Rounded MT Bold','Trebuchet MS',
     padding: 20px 16px;
   }
 }
+
+.game-start-ripple {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: game-start-fade 880ms ease-out both;
+}
+
+.game-start-ripple::before,
+.game-start-ripple::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 65vmin;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: clamp(3px, 0.5vmin, 7px) solid #bafaff;
+  border-radius: 50%;
+  box-shadow: inset 0 0 14px #81ebfc, 0 0 14px #81ebfc;
+  animation: game-start-ring 690ms ease-out both;
+  content: "";
+}
+
+.game-start-ripple::after {
+  animation-delay: 160ms;
+}
+
+@keyframes game-start-fade {
+  from { background: #071b3be0; }
+  25% { background: #0b3b649c; }
+  to { background: transparent; }
+}
+
+@keyframes game-start-ring {
+  from { opacity: 0; scale: 0.16; }
+  22% { opacity: 1; }
+  to { opacity: 0; scale: 2.1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .path-grid .path-card {
+    animation: challenge-card-pulse 4.2s ease-in-out 1s infinite;
+  }
+
+  .path-grid .path-card:nth-child(2) { animation-delay: 1.8s; }
+  .path-grid .path-card:nth-child(3) { animation-delay: 2.6s; }
+
+  @keyframes challenge-card-pulse {
+    0%, 17%, 100% { scale: 1; }
+    8.5% {
+      scale: 1.085;
+      box-shadow: 0 9px 0 #063b5c, 0 0 24px #d6ffffa0;
+    }
+  }
+}
