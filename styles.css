@@ -4588,3 +4588,20 @@ button {
   position: relative;
   z-index: 2;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .challenge-screen.is-active .challenge-card {
+    animation: challenge-card-pulse 4.2s ease-in-out 1s infinite;
+  }
+
+  .challenge-screen.is-active .challenge-card:nth-child(2) { animation-delay: 1.8s; }
+  .challenge-screen.is-active .challenge-card:nth-child(3) { animation-delay: 2.6s; }
+
+  @keyframes challenge-card-pulse {
+    0%, 17%, 100% { scale: 1; }
+    8.5% {
+      scale: 1.085;
+      box-shadow: 0 9px 0 #063b5c, 0 0 24px #d6ffffa0;
+    }
+  }
+}
